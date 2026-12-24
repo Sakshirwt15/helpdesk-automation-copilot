@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Helpdesk Automation Copilot</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1b1f24; --muted:#5d6670; --line:#dfe3e8; --accent:#0f62fe; --ok:#198038; --warn:#b28600; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:var(--card); border-bottom:1px solid var(--line); padding:12px 20px; display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; }
+  h1 { font-size:17px; margin:0; }
+  .cfg { display:flex; gap:8px; align-items:center; font-size:13px; color:var(--muted); }
+  .cfg input { padding:5px 8px; border:1px solid var(--line); border-radius:6px; width:120px; font:inherit; }
+  nav { display:flex; gap:4px; padding:10px 20px 0; border-bottom:1px solid var(--line); background:var(--card); }
+  nav button { border:0; background:none; padding:10px 14px; cursor:pointer; font:inherit; color:var(--muted); border-bottom:2px solid transparent; }
+  nav button.on { color:var(--accent); border-color:var(--accent); font-weight:600; }
+  main { max-width:900px; margin:20px auto; padding:0 16px; }
+  section { display:none; } section.on { display:block; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; }
+  #log { height:380px; overflow-y:auto; display:flex; flex-direction:column; gap:8px; padding:4px; }
+  .msg { max-width:80%; padding:8px 12px; border-radius:12px; white-space:pre-wrap; }
+  .me { align-self:flex-end; background:var(--accent); color:#fff; }
+  .bot { align-self:flex-start; background:#eef1f5; }
+  .meta { font-size:12px; color:var(--muted); margin-top:2px; }
+  .row { display:flex; gap:8px; margin-top:10px; }
+  .row input, textarea { flex:1; padding:9px 11px; border:1px solid var(--line); border-radius:8px; font:inherit; }
+  textarea { width:100%; min-height:80px; }
+  button.p { background:var(--accent); color:#fff; border:0; border-radius:8px; padding:9px 16px; cursor:pointer; font:inherit; }
+  button.s { background:#fff; border:1px solid var(--line); border-radius:8px; padding:6px 12px; cursor:pointer; font:inherit; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+  .chips button { border:1px solid var(--line); background:#fff; border-radius:999px; padding:4px 11px; cursor:pointer; font-size:13px; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; margin-bottom:14px; }
+  .kpi b { display:block; font-size:26px; } .kpi span { color:var(--muted); font-size:13px; }
+  .bar { display:flex; align-items:center; gap:8px; margin:5px 0; font-size:13px; }
+  .bar i { display:block; height:14px; background:var(--accent); border-radius:3px; min-width:2px; }
+  .bar em { font-style:normal; width:130px; color:var(--muted); }
+  .src { font-size:13px; border-left:3px solid var(--line); padding:2px 10px; margin:8px 0; color:var(--muted); }
+  .tag { display:inline-block; font-size:12px; padding:1px 8px; border-radius:999px; background:#e8f0fe; color:var(--accent); }
+  .note { font-size:12px; color:var(--muted); margin-top:10px; }
+  h3 { margin:0 0 8px; font-size:15px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>HR/IT Helpdesk Automation Copilot</h1>
+  <div class="cfg">
+    <label>Employee <input id="emp" value="demo.user"></label>
+    <label>API key <input id="key" value="dev-key" type="password"></label>
+  </div>
+</header>
+<nav>
+  <button class="on" data-tab="chat">Employee chat</button>
+  <button data-tab="assist">Agent Assist</button>
+  <button data-tab="dash">Dashboard</button>
+</nav>
+<main>
+  <section id="chat" class="on">
+    <div class="card">
+      <div id="log"></div>
+      <div class="chips" id="chips"></div>
+      <div class="row">
+        <input id="msg" placeholder="Ask a policy question, raise a ticket, request leave..." autocomplete="off">
+        <button class="p" id="send">Send</button>
+      </div>
+      <div class="row" id="fb" style="display:none">
+        <span class="meta" style="align-self:center">Did this solve it?</span>
+        <button class="s" data-r="1">Yes, resolved</button>
+        <button class="s" data-r="0">No, hand to a human</button>
+      </div>
+    </div>
+    <p class="note">This page uses the built-in chat engine. With watsonx Assistant, the same REST endpoints are called from Assistant actions instead (see docs/watsonx-setup.md).</p>
+  </section>
+
+  <section id="assist">
+    <div class="card">
+      <h3>Agent Assist</h3>
+      <p class="meta">Paste the employee's latest message. You get a suggested reply, the policy sources behind it, and a next best action.</p>
+      <textarea id="aq" placeholder="e.g. My VPN keeps disconnecting every few minutes"></textarea>
+      <div class="row"><button class="p" id="asug">Suggest reply</button></div>
+      <div id="aout" style="margin-top:14px"></div>
+    </div>
+  </section>
+
+  <section id="dash">
+    <div class="kpis" id="kpis"></div>
+    <div class="card" style="margin-bottom:14px"><h3>Tickets by category</h3><div id="cats"></div></div>
+    <div class="card"><h3>Top intents</h3><div id="ints"></div></div>
+    <p class="note">Metrics are computed from the database. If you ran <code>scripts/seed_demo</code>, the numbers are synthetic sample data.</p>
+  </section>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+let sid = null;
+const hdr = () => ({ 'Content-Type':'application/json', 'X-API-Key': $('#key').value });
+
+async function api(path, opts = {}) {
+  const r = await fetch('/api' + path, { ...opts, headers: hdr() });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(body.detail ? JSON.stringify(body.detail) : r.statusText);
+  return body;
+}
+function add(text, who, meta) {
+  const d = document.createElement('div'); d.className = 'msg ' + who; d.textContent = text;
+  if (meta) { const m = document.createElement('div'); m.className = 'meta'; m.textContent = meta; d.appendChild(m); }
+  $('#log').appendChild(d); $('#log').scrollTop = 1e9;
+}
+async function send(text) {
+  text = (text ?? $('#msg').value).trim(); if (!text) return;
+  $('#msg').value = ''; add(text, 'me');
+  try {
+    const o = await api('/chat', { method:'POST', body: JSON.stringify({ message:text, session_id:sid, employee:$('#emp').value || 'anonymous' }) });
+    sid = o.session_id;
+    const meta = [o.intent, ...(o.sources.length ? ['source: ' + o.sources.join(', ')] : [])].join(' · ');
+    add(o.reply, 'bot', meta);
+    $('#fb').style.display = o.handoff ? 'none' : 'flex';
+    if (o.handoff) add('(A human agent would take over here.)', 'bot');
+  } catch (e) { add('Error: ' + e.message, 'bot'); }
+}
+$('#send').onclick = () => send();
+$('#msg').onkeydown = e => { if (e.key === 'Enter') send(); };
+$('#fb').onclick = async e => {
+  const b = e.target.closest('button'); if (!b || !sid) return;
+  const r = await api(`/chat/${sid}/feedback`, { method:'POST', body: JSON.stringify({ resolved: b.dataset.r === '1' }) });
+  add('Thanks. Conversation marked: ' + r.status, 'bot'); $('#fb').style.display = 'none'; sid = null;
+};
+['How many sick days do I get?', 'My VPN is not working, urgent', 'I need leave tomorrow', 'Forgot my password', 'Start onboarding', 'What is my leave balance?']
+  .forEach(t => { const b = document.createElement('button'); b.textContent = t; b.onclick = () => send(t); $('#chips').appendChild(b); });
+add('Hi! I can answer policy questions, raise IT tickets, request leave and start onboarding.', 'bot');
+
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('nav button, section').forEach(x => x.classList.remove('on'));
+  b.classList.add('on'); $('#' + b.dataset.tab).classList.add('on');
+  if (b.dataset.tab === 'dash') loadDash();
+});
+
+$('#asug').onclick = async () => {
+  const t = $('#aq').value.trim(); if (!t) return;
+  const out = $('#aout'); out.textContent = 'Thinking...';
+  try {
+    const o = await api('/agent-assist/suggest', { method:'POST', body: JSON.stringify({ conversation:[{ role:'user', text:t }] }) });
+    out.textContent = '';
+    const tag = document.createElement('span'); tag.className = 'tag'; tag.textContent = `intent: ${o.intent} · drafted by ${o.drafted_by}`;
+    const rep = document.createElement('div'); rep.className = 'msg bot'; rep.style.maxWidth = '100%'; rep.style.margin = '10px 0'; rep.textContent = o.suggested_reply;
+    const cp = document.createElement('button'); cp.className = 's'; cp.textContent = 'Copy reply'; cp.onclick = () => navigator.clipboard.writeText(o.suggested_reply);
+    out.append(tag, rep, cp);
+    if (o.next_best_action) { const n = document.createElement('p'); n.textContent = 'Next best action: ' + o.next_best_action.label; out.appendChild(n); }
+    o.sources.forEach(s => { const d = document.createElement('div'); d.className = 'src'; d.textContent = `${s.source} (score ${s.score}): ${s.snippet}`; out.appendChild(d); });
+  } catch (e) { out.textContent = 'Error: ' + e.message; }
+};
+
+async function loadDash() {
+  try {
+    const m = await api('/metrics'); const c = m.chat, t = m.tickets;
+    const fmt = v => v == null ? 'n/a' : v;
+    $('#kpis').innerHTML = '';
+    [[fmt(c.automation_rate_pct) + (c.automation_rate_pct == null ? '' : '%'), 'Resolved by bot (closed chats)'],
+     [fmt(c.handoff_rate_pct) + (c.handoff_rate_pct == null ? '' : '%'), 'Handed to a human'],
+     [t.open, 'Open tickets'],
+     [fmt(t.avg_resolution_hours) + (t.avg_resolution_hours == null ? '' : ' h'), 'Avg ticket resolution'],
+     [m.leave.pending, 'Leave awaiting approval']].forEach(([v, l]) => {
+      const d = document.createElement('div'); d.className = 'card kpi';
+      const b = document.createElement('b'); b.textContent = v; const s = document.createElement('span'); s.textContent = l;
+      d.append(b, s); $('#kpis').appendChild(d);
+    });
+    bars('#cats', t.by_category); bars('#ints', Object.fromEntries(c.top_intents.map(i => [i.intent, i.count])));
+  } catch (e) { $('#kpis').textContent = 'Error: ' + e.message; }
+}
+function bars(sel, obj) {
+  const el = $(sel); el.innerHTML = ''; const max = Math.max(1, ...Object.values(obj));
+  if (!Object.keys(obj).length) { el.textContent = 'No data yet.'; return; }
+  Object.entries(obj).forEach(([k, v]) => {
+    const r = document.createElement('div'); r.className = 'bar';
+    const em = document.createElement('em'); em.textContent = k;
+    const i = document.createElement('i'); i.style.width = (v / max * 60) + '%';
+    const n = document.createElement('span'); n.textContent = v;
+    r.append(em, i, n); el.appendChild(r);
+  });
+}
+</script>
+</body>
+</html>

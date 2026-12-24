@@ -1,0 +1,245 @@
+openapi: 3.0.3
+info:
+  title: Helpdesk Automation API (for watsonx Assistant custom extension)
+  version: 1.0.0
+  description: >
+    Subset of the backend API that watsonx Assistant actions call.
+    Import this file when creating a custom extension. Replace the server URL with the
+    public HTTPS URL of your deployed backend (Render, IBM Code Engine, or an ngrok tunnel for testing).
+servers:
+  - url: https://YOUR-PUBLIC-BACKEND-URL
+security:
+  - apiKeyAuth: []
+paths:
+  /api/tickets:
+    post:
+      operationId: createTicket
+      summary: Create an IT ticket
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TicketCreate"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ticket"
+  /api/tickets/{ticket_id}:
+    get:
+      operationId: getTicket
+      summary: Get a ticket and its status
+      parameters:
+        - name: ticket_id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ticket"
+        "404":
+          description: Not found
+  /api/leave:
+    post:
+      operationId: createLeaveRequest
+      summary: Submit a leave request (validates balance, overlap and dates)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LeaveCreate"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Leave"
+        "409":
+          description: Business rule violation (overlap or insufficient balance)
+        "422":
+          description: Invalid dates
+  /api/leave/balance:
+    get:
+      operationId: getLeaveBalance
+      summary: Remaining leave per type
+      parameters:
+        - name: employee
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  employee:
+                    type: string
+                  year:
+                    type: integer
+                  balances:
+                    type: object
+                    additionalProperties:
+                      type: object
+                      properties:
+                        entitled:
+                          type: integer
+                        used:
+                          type: integer
+                        remaining:
+                          type: integer
+  /api/kb/search:
+    get:
+      operationId: searchPolicies
+      summary: Search HR/IT policy knowledge base
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Matching policy excerpts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    source:
+                      type: string
+                    snippet:
+                      type: string
+                    score:
+                      type: number
+  /api/onboarding:
+    post:
+      operationId: startOnboarding
+      summary: Start the new-hire onboarding workflow (creates 4 tickets and a welcome email draft)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [new_hire, start_date]
+              properties:
+                new_hire:
+                  type: string
+                start_date:
+                  type: string
+                  format: date
+                manager:
+                  type: string
+                role:
+                  type: string
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  new_hire:
+                    type: string
+                  welcome_email_draft:
+                    type: string
+                  tickets:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Ticket"
+components:
+  securitySchemes:
+    apiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+  schemas:
+    TicketCreate:
+      type: object
+      required: [requester, title]
+      properties:
+        requester:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        category:
+          type: string
+          enum: [hardware, network, software, access, other]
+        priority:
+          type: string
+          enum: [low, medium, high]
+        source:
+          type: string
+          enum: [api, chat, orchestrate, onboarding]
+    Ticket:
+      type: object
+      properties:
+        id:
+          type: integer
+        ref:
+          type: string
+        category:
+          type: string
+        title:
+          type: string
+        status:
+          type: string
+        priority:
+          type: string
+        requester:
+          type: string
+    LeaveCreate:
+      type: object
+      required: [employee, start_date, end_date]
+      properties:
+        employee:
+          type: string
+        leave_type:
+          type: string
+          enum: [annual, sick, casual]
+        start_date:
+          type: string
+          format: date
+        end_date:
+          type: string
+          format: date
+        reason:
+          type: string
+    Leave:
+      type: object
+      properties:
+        id:
+          type: integer
+        ref:
+          type: string
+        leave_type:
+          type: string
+        start_date:
+          type: string
+          format: date
+        end_date:
+          type: string
+          format: date
+        days:
+          type: integer
+        status:
+          type: string
