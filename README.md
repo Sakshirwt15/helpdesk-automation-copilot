@@ -36,6 +36,7 @@ Optional demo data for the dashboard (synthetic): `python -m scripts.seed_demo`
 cp .env.example .env     # set API_KEY
 docker compose up --build
 ```
+#live Demo:--https://helpdesk-copilot-um3o.onrender.com
 
 ## Try it
 - "How many sick days do I get?" → answer with its source
